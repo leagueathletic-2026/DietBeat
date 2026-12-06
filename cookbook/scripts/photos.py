@@ -145,11 +145,17 @@ def trim_bands(im, thresh=3.0):
     """Remove flat letterbox bands (near-uniform rows/columns) some generators add."""
     import numpy as np
     a = np.asarray(im.convert("RGB")).astype(float)
-    rows, cols = a.std(axis=(1, 2)), a.std(axis=(0, 2))
-    def span(v):
-        idx = [i for i, x in enumerate(v) if x > thresh]
-        return (idx[0], idx[-1] + 1) if idx else (0, len(v))
-    t, b = span(rows); l, r = span(cols)
+    # A row/column is a "band" if it is flat (low std) or near-white (mean > 230).
+    rows_ok = (a.std(axis=(1, 2)) > thresh) & (a.mean(axis=(1, 2)) < 230)
+    cols_ok = (a.std(axis=(0, 2)) > thresh) & (a.mean(axis=(0, 2)) < 230)
+    def span(ok):
+        idx = [i for i, x in enumerate(ok) if x]
+        if not idx:
+            return 0, len(ok)
+        lo, hi = idx[0], idx[-1] + 1
+        # shave 3px more where a band was found, to drop anti-aliased edge rows
+        return (lo + 3 if lo else 0), (hi - 3 if hi < len(ok) else hi)
+    t, b = span(rows_ok); l, r = span(cols_ok)
     return im.crop((l, t, r, b))
 
 
